@@ -672,14 +672,13 @@ export function Settings({
           </div>
         </div>
 
-        {/* Date of birth (day/month) — required before membership purchase */}
+        {/* Date of birth (year/month) — optional until membership purchase */}
         <div id="settings-birthday">
           <label
             className="block text-sm mb-2"
             style={{ color: colors.textSecondary }}
           >
-            {t("settings.birthday")}{" "}
-            <RequiredStar />
+            {t("settings.birthday")}
           </label>
           <YearMonthInput
             id="settings-birthday-picker"
