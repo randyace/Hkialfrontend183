@@ -36,7 +36,7 @@ import { QRCodeSVG } from 'qrcode.react';
 import { useTheme } from './ThemeContext';
 import { translateStatus } from '../../../../../i18n';
 import { useMsg } from '../../../../../i18n/useMsg';
-import { bookingNeedsPayment } from '../../../../../utils/bookingNeedsPayment';
+import { bookingNeedsPayment, isBookingDatePassed } from '../../../../../utils/bookingNeedsPayment';
 import { bookingShowsEntryQr } from '../../../../../utils/bookingShowsEntryQr';
 import { customerBookingStatusLabel } from '../../../../../utils/customerBookingStatus';
 import { escapeHtml } from '../../../../../utils/escapeHtml';
@@ -1238,7 +1238,7 @@ export function Bookings({
                     {m('QR Code')}
                   </button>
                 )}
-                {(booking.status === 'confirmed' || booking.status === 'processing' || booking.status === 'reviewing') && (
+                {!isBookingDatePassed(booking) && (booking.status === 'confirmed' || booking.status === 'processing' || booking.status === 'reviewing') && (
                   <>
                     <button
                       onClick={() => handleEditClick(booking)}
