@@ -360,6 +360,18 @@ interface MemberData {
   profileSpouseDietaryRequirements?: Array<Record<string, unknown>>;
   /** Spec §9 — travel_agencies.agency_code for Agency Billing Reference prefill. */
   agencyCode?: string | null;
+  /** Resolved payment method inherited from Corporate / Travel Agency or account. */
+  paymentMethod?: string | null;
+  capabilities?: {
+    settlement?: string;
+    payment_method?: string | null;
+    species?: {
+      membership?: boolean;
+      promo_purchase?: boolean;
+      discount?: boolean;
+      credit_facility?: boolean;
+    };
+  } | null;
 }
 
 interface BookForMemberData {
@@ -2413,6 +2425,34 @@ export function NewBooking({ setActiveTab, memberData, prefillMember: prefillMem
       ? memberData.agencyCode.trim()
       : '') || (isTravelAgency ? TA_AGENCY_CODE : '');
 
+  // Resolved payment method for the logged-in user (inheriting from linked Corporate / Travel Agency).
+  const rawMemberPaymentMethod = String(
+    memberData.paymentMethod
+    ?? memberData.capabilities?.payment_method
+    ?? '',
+  ).trim();
+  const resolvedSettlement = String(memberData.capabilities?.settlement ?? '').trim();
+  const normalizedPaymentKey = rawMemberPaymentMethod
+    .toLowerCase()
+    .replace(/[\s_-]+/g, '');
+  const isOnCreditPayment = normalizedPaymentKey
+    ? (normalizedPaymentKey === 'oncredit' || normalizedPaymentKey === 'credit')
+    : (resolvedSettlement === 'OnCredit' || (resolvedSettlement === '' && isTravelAgency));
+  const isMonthlyInvoicePayment = normalizedPaymentKey
+    ? normalizedPaymentKey.includes('monthlyinvoice')
+    : resolvedSettlement === 'MonthlyInvoice';
+  const isNetUpfrontPayment = normalizedPaymentKey === 'netupfront';
+  const resolvedPaymentMethodLabel = isNetUpfrontPayment
+    ? 'Net Upfront'
+    : isMonthlyInvoicePayment
+      ? 'Monthly Invoice'
+      : isOnCreditPayment
+        ? TA_PAYMENT_METHOD
+        : rawMemberPaymentMethod !== ''
+          ? rawMemberPaymentMethod
+          : 'Upfront';
+  const isDeferredPayment = isOnCreditPayment || isMonthlyInvoicePayment;
+
   function formatFreeCreditRemaining(value: number | null | undefined): string {
     if (value === null || value === undefined) return m('Not available');
     if (value === -1) return m('Unlimited');
@@ -2691,14 +2731,14 @@ export function NewBooking({ setActiveTab, memberData, prefillMember: prefillMem
       };
     })(),
     bookingMemo: '',
-    // Travel Agency billing fields (auto-populated for TA, editable for others)
-    paymentMethod: (() => {
-      const t = String(memberData.memberType ?? '')
-        .trim()
-        .toLowerCase()
-        .replace(/[\s_-]+/g, '');
-      return t === 'travelagency' ? 'on-credit' : 'credit-card';
-    })(),
+    // Account payment method (inherits from linked Corporate / Travel Agency)
+    paymentMethod: isOnCreditPayment
+      ? 'on-credit'
+      : isMonthlyInvoicePayment
+        ? 'monthly-invoice'
+        : isNetUpfrontPayment
+          ? 'net-upfront'
+          : 'upfront',
     billingReference: (() => {
       const t = String(memberData.memberType ?? '')
         .trim()
@@ -4917,7 +4957,7 @@ export function NewBooking({ setActiveTab, memberData, prefillMember: prefillMem
               </div>
             </div>
           )}
-          {isTravelAgency && (
+          {(isTravelAgency || isDeferredPayment || isNetUpfrontPayment) && (
             <div
               className="flex items-center gap-2 px-3 py-2 rounded-lg"
               style={{
@@ -4926,7 +4966,7 @@ export function NewBooking({ setActiveTab, memberData, prefillMember: prefillMem
               }}
             >
               <Banknote className="w-4 h-4 flex-shrink-0" style={{ color: isDark ? '#34d399' : 'rgb(5,150,105)' }} />
-              <div className="text-xs" style={{ color: isDark ? '#6ee7b7' : 'rgb(5,150,105)' }}>{m(TA_PAYMENT_METHOD)}</div>
+              <div className="text-xs" style={{ color: isDark ? '#6ee7b7' : 'rgb(5,150,105)' }}>{m(resolvedPaymentMethodLabel)}</div>
             </div>
           )}
         </div>
@@ -5017,9 +5057,11 @@ export function NewBooking({ setActiveTab, memberData, prefillMember: prefillMem
                 <span className="text-sm" style={{ color: isDark ? '#6ee7b7' : 'rgb(5, 150, 105)' }}>{m('Travel Agency Billing Confirmed')}</span>
               </div>
               <div className="text-xs space-y-1" style={textMuted}>
-                <div>• {m('Payment:')} <span style={textPrimary}>{m(TA_PAYMENT_METHOD)}</span></div>
+                <div>• {m('Payment:')} <span style={textPrimary}>{m(resolvedPaymentMethodLabel)}</span></div>
                 <div>• {m('Billing Ref:')} <span style={textPrimary}>{step2Form.billingReference || agencyBillingCode}</span></div>
-                <div>• {m('Invoice will be sent to your registered agency email within 3 business days')}</div>
+                {isDeferredPayment && (
+                  <div>• {m('Invoice will be sent to your registered agency email within 3 business days')}</div>
+                )}
               </div>
             </div>
           )}
@@ -5625,10 +5667,14 @@ export function NewBooking({ setActiveTab, memberData, prefillMember: prefillMem
             title={m('Travel Agency Pricing & Payment')}
           >
             <ReviewGrid>
-              <ReviewField label="Payment Method" value={TA_PAYMENT_METHOD} />
+              <ReviewField label="Payment Method" value={resolvedPaymentMethodLabel} />
               <ReviewField label="Agency Billing Reference" value={step2Form.billingReference || agencyBillingCode} />
-              <ReviewField label="Billing Arrangement" value="Invoice issued within 3 business days" />
-              <ReviewField label="Credit Terms" value="Net 30 days from invoice date" />
+              {isDeferredPayment && (
+                <ReviewField label="Billing Arrangement" value="Invoice issued within 3 business days" />
+              )}
+              {isOnCreditPayment && (
+                <ReviewField label="Credit Terms" value="Net 30 days from invoice date" />
+              )}
             </ReviewGrid>
           </ReviewSection>
         )}
@@ -5640,7 +5686,7 @@ export function NewBooking({ setActiveTab, memberData, prefillMember: prefillMem
             iconBg="bg-gradient-to-r from-[rgb(220,181,21)] to-[rgb(180,140,10)]"
             title={m('Payment Method')}
           >
-            <ReviewField label="Payment" value="Credit Card" />
+            <ReviewField label="Payment" value={resolvedPaymentMethodLabel} />
           </ReviewSection>
         )}
 
@@ -6591,9 +6637,11 @@ export function NewBooking({ setActiveTab, memberData, prefillMember: prefillMem
                 >
                   <Banknote className="w-4 h-4 flex-shrink-0" style={{ color: isDark ? '#34d399' : 'rgb(5, 150, 105)' }} />
                   <div className="flex-1">
-                    <div className="text-sm" style={textPrimary}>{TA_PAYMENT_METHOD}</div>
+                    <div className="text-sm" style={textPrimary}>{m(resolvedPaymentMethodLabel)}</div>
                     <div className="text-xs mt-0.5" style={textMuted}>
-                      {m('Auto-applied · Invoice issued within 3 business days')}
+                      {isDeferredPayment
+                        ? m('Auto-applied · Invoice issued within 3 business days')
+                        : m('Auto-applied from your account payment arrangement')}
                     </div>
                   </div>
                   <Shield className="w-4 h-4 flex-shrink-0" style={{ color: isDark ? '#34d399' : 'rgb(5, 150, 105)' }} />
@@ -6955,8 +7003,8 @@ export function NewBooking({ setActiveTab, memberData, prefillMember: prefillMem
                 {step2Form.promotionCode && (
                   <SummaryRow label="Promotion / Redemption Code" value={step2Form.promotionCode} />
                 )}
-                {isTravelAgency && (
-                  <SummaryRow label="Payment Method" value={TA_PAYMENT_METHOD} />
+                {(isTravelAgency || isDeferredPayment || isNetUpfrontPayment) && (
+                  <SummaryRow label="Payment Method" value={resolvedPaymentMethodLabel} />
                 )}
                 {isTravelAgency && step2Form.billingReference && (
                   <SummaryRow label="Billing Reference" value={step2Form.billingReference} />
