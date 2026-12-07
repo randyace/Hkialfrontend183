@@ -6676,7 +6676,7 @@ export function NewBooking({ setActiveTab, memberData, prefillMember: prefillMem
               >
                 <div className="grid grid-cols-2 gap-3">
                   {[
-                    { label: m('Credit Terms'), value: 'Net 30 days' },
+                    ...(isOnCreditPayment ? [{ label: m('Credit Terms'), value: 'Net 30 days' }] : []),
                     { label: m('Currency'), value: 'HKD' },
                     { label: m('Invoice Delivery'), value: 'Email (auto)' },
                     { label: m('GST / VAT'), value: 'Exempt (B2B)' },
