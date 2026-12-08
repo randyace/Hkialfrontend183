@@ -222,6 +222,12 @@ export interface GroupAdminProps {
    * stats instead of summing per-member balances (sub-accounts are usually 0).
    */
   agencyCreditBalance?: number;
+  /**
+   * Client policy (2026-12-08): Agent / Group Admin customers cannot purchase
+   * membership packages for sub-customers on the frontend (book-on-behalf only).
+   * Defaults to false in controlled mode unless explicitly opted in.
+   */
+  allowMembershipPurchase?: boolean;
   /** Live Individual membership packages for Join Membership modal. */
   membershipCatalogue?: GroupMembershipPackageInput[] | null;
   isLoading?: boolean;
@@ -386,6 +392,7 @@ export function GroupAdmin({
   members: membersProp,
   memberPackages: memberPackagesProp,
   agencyCreditBalance: agencyCreditBalanceProp,
+  allowMembershipPurchase = false,
   membershipCatalogue = null,
   isLoading = false,
   isSaving = false,
@@ -753,7 +760,7 @@ export function GroupAdmin({
           <h1 className="text-3xl bg-gradient-to-r from-[rgb(220,181,21)] to-[rgb(180,141,11)] bg-clip-text text-transparent">
             {m('Group Account Management')}
           </h1>
-          <p className="mt-1" style={{ color: colors.textSecondary }}>{m('Manage your team members and distribute credit balance.')}</p>
+          <p className="mt-1" style={{ color: colors.textSecondary }}>{m('Manage your group members and make bookings on their behalf.')}</p>
         </div>
         <button
           onClick={handleOpenAdd}
@@ -912,13 +919,15 @@ export function GroupAdmin({
                     </td>
                     <td className="px-6 py-4">
                       <div className="flex items-center gap-2 flex-wrap">
-                        <button
-                          onClick={handleCreditClick}
-                          className="px-3 py-2 rounded-lg bg-gradient-to-r from-[rgb(220,181,21)] to-[rgb(180,141,11)] text-white text-sm font-semibold hover:shadow-lg transition-all flex items-center gap-1"
-                        >
-                          <UserCheck className="w-4 h-4" />
-                          {m('Join Membership')}
-                        </button>
+                        {allowMembershipPurchase && (
+                          <button
+                            onClick={handleCreditClick}
+                            className="px-3 py-2 rounded-lg bg-gradient-to-r from-[rgb(220,181,21)] to-[rgb(180,141,11)] text-white text-sm font-semibold hover:shadow-lg transition-all flex items-center gap-1"
+                          >
+                            <UserCheck className="w-4 h-4" />
+                            {m('Join Membership')}
+                          </button>
+                        )}
                         <button
                           onClick={handleBookClick}
                           className="px-3 py-2 rounded-lg text-sm font-semibold hover:shadow-lg transition-all flex items-center gap-1.5"
@@ -1334,7 +1343,7 @@ export function GroupAdmin({
       )}
 
       {/* ── Join Membership Modal ─────────────────────────── */}
-      {showMembershipModal && selectedMember && (
+      {allowMembershipPurchase && showMembershipModal && selectedMember && (
         <MembershipFlowModal
           key={`mem-flow-${selectedMember.id}`}
           member={{ title: selectedMember.title, firstName: selectedMember.firstName, lastName: selectedMember.lastName }}

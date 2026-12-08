@@ -501,6 +501,21 @@ interface NewBookingProps {
     message?: string;
     discountAmount?: number;
   }>;
+  /** Version 3: up to 4 simultaneously applied promo codes (container-owned). */
+  appliedPromos?: Array<{
+    code: string;
+    promoCodeId: number | null;
+    promoType: 'Discount' | 'Free bookings' | string;
+    freeSessions: number | null;
+    freeProduct?: 'lounge_deluxe' | 'premiere_suite' | string | null;
+    discountValue?: number | null;
+    deduction: number;
+  }>;
+  onAddPromoCode?: (code: string) => Promise<{
+    status: 'valid' | 'invalid' | 'used';
+    message?: string;
+  }>;
+  onRemovePromoCode?: (codeOrId: string | number) => void;
   // R6.2.100b (2026-07-02) — wrapper-supplied product-aware
   // per-hour DISPLAY (total + per-product breakdown) for the
   // "Lounge Extension" / "Additional Hour of Stay" chip. The
@@ -2268,7 +2283,7 @@ function renderHighlighted(
   return parts;
 }
 
-export function NewBooking({ setActiveTab, memberData, prefillMember: prefillMemberProp, onSubmit, isSubmitting, error, successRef, historyBookings: historyBookingsProp, isLoadingHistory, onNeedHistory, historyDiagnostics, pricePreview, onFormChange, onValidatePromoCode, loungeExtensionPerHourDisplay, catalogAddonSlot, catalogAddonOptions, showMembershipBenefits: showMembershipBenefitsProp, bookingTermsItems, minBookingLeadHours: minBookingLeadHoursProp }: NewBookingProps) {
+export function NewBooking({ setActiveTab, memberData, prefillMember: prefillMemberProp, onSubmit, isSubmitting, error, successRef, historyBookings: historyBookingsProp, isLoadingHistory, onNeedHistory, historyDiagnostics, pricePreview, onFormChange, onValidatePromoCode, appliedPromos: appliedPromosProp, onAddPromoCode, onRemovePromoCode, loungeExtensionPerHourDisplay, catalogAddonSlot, catalogAddonOptions, showMembershipBenefits: showMembershipBenefitsProp, bookingTermsItems, minBookingLeadHours: minBookingLeadHoursProp }: NewBookingProps) {
   const m = useMsg();
   const priceLineLabel = (label: string) =>
     translatePriceLineLabel(label, toBcp47Locale(getAppLocale()), m, catalogAddonOptions);
@@ -2389,6 +2404,8 @@ export function NewBooking({ setActiveTab, memberData, prefillMember: prefillMem
   const [showQRScanner, setShowQRScanner] = useState(false);
   const [promoCodeStatus, setPromoCodeStatus] = useState<'valid' | 'invalid' | 'used' | null>(null);
   const [promoCodeMessage, setPromoCodeMessage] = useState<string | null>(null);
+  const [promoApplying, setPromoApplying] = useState(false);
+  const appliedPromos = appliedPromosProp ?? [];
   const [acceptedTC, setAcceptedTC] = useState(false);
   const [bookingNumber, setBookingNumber] = useState('');
   const [noAddonRequired, setNoAddonRequired] = useState(false);
@@ -3190,6 +3207,15 @@ export function NewBooking({ setActiveTab, memberData, prefillMember: prefillMem
   const promoAbortRef = useRef<{ cancelled: boolean } | null>(null);
   useEffect(() => {
     const code = step2Form.promotionCode.trim();
+    // When multi-promo container controls `onAddPromoCode`, validation runs on explicit Apply / Enter / QR scan
+    // unless the user hasn't added any chip yet AND types a single code without clicking Apply.
+    if (onAddPromoCode && appliedPromos.length > 0) {
+      if (!code) {
+        setPromoCodeStatus(null);
+        setPromoCodeMessage(null);
+      }
+      return;
+    }
     if (!code) {
       setPromoCodeStatus(null);
       setPromoCodeMessage(null);
@@ -3243,7 +3269,28 @@ export function NewBooking({ setActiveTab, memberData, prefillMember: prefillMem
     };
     // Re-validate when LD count changes so a Free bookings code is
     // rejected after the user switches to PS-only (and vice versa).
-  }, [step2Form.promotionCode, pricePreview?.total, form.vipPassengers]);
+  }, [step2Form.promotionCode, pricePreview?.total, form.vipPassengers, form.premiereSuites, form.premiereVipPassengers, onAddPromoCode, appliedPromos.length]);
+
+  const handleApplyCurrentPromo = async (explicitCode?: string) => {
+    const code = (explicitCode ?? step2Form.promotionCode).trim().toUpperCase();
+    if (!code) return;
+    if (onAddPromoCode) {
+      setPromoApplying(true);
+      try {
+        const res = await onAddPromoCode(code);
+        if (res.status === 'valid') {
+          setStep2Form((p) => ({ ...p, promotionCode: '' }));
+          setPromoCodeStatus(null);
+          setPromoCodeMessage(null);
+        } else {
+          setPromoCodeStatus(res.status);
+          setPromoCodeMessage(res.message ?? null);
+        }
+      } finally {
+        setPromoApplying(false);
+      }
+    }
+  };
 
   // 2026-06-11 (round 6.2.36 — Sky ask: "ensure the 2nd leg time is at
   // least 6 hours apart from the 1st leg arrival"): recompute the
@@ -5015,9 +5062,15 @@ export function NewBooking({ setActiveTab, memberData, prefillMember: prefillMem
             {' '}
             {m('You will receive a confirmation email once your booking is verified.')}
           </p>
-          {step2Form.promotionCode && (
+          {(appliedPromos.length > 0 || step2Form.promotionCode) && (
             <p className="text-yellow-400 text-sm mb-4">
-              {m('Promotion / Redemption code')} <strong>{step2Form.promotionCode}</strong> {m('applied.')}
+              {m('Promotion / Redemption code')}{' '}
+              <strong>
+                {appliedPromos.length > 0
+                  ? appliedPromos.map((p) => p.code).join(', ')
+                  : step2Form.promotionCode}
+              </strong>{' '}
+              {m('applied.')}
             </p>
           )}
           {/* 2026-06-08 (Q6C + Q7A-light) — Booking summary with guest counts.
@@ -5759,13 +5812,17 @@ export function NewBooking({ setActiveTab, memberData, prefillMember: prefillMem
         )}
 
         {/* ── Promotion / Redemption Code ─────────────────────────────────────────────── */}
-        {step2Form.promotionCode && (
+        {(appliedPromos.length > 0 || step2Form.promotionCode) && (
           <ReviewSection
             icon={<Tag className="w-4 h-4 text-white" />}
             iconBg="bg-gradient-to-r from-[rgb(220,181,21)] to-[rgb(180,140,10)]"
             title={m('Promotion / Redemption Code')}
           >
-            <div className="text-sm" style={textPrimary}>{step2Form.promotionCode}</div>
+            <div className="text-sm font-mono" style={textPrimary}>
+              {appliedPromos.length > 0
+                ? appliedPromos.map((p) => p.code).join(', ')
+                : step2Form.promotionCode}
+            </div>
           </ReviewSection>
         )}
 
@@ -6614,8 +6671,8 @@ export function NewBooking({ setActiveTab, memberData, prefillMember: prefillMem
               </div>
             )}
 
-          {/* ── Payment & Billing (Travel Agency) / Promotion / Redemption Code (others) ── */}
-          {isTravelAgency ? (
+          {/* ── Payment & Billing (Travel Agency) ── */}
+          {isTravelAgency && (
             <div className="p-5" style={card}>
               <div className="flex items-center gap-2 mb-1">
                 <Banknote className="w-4 h-4 text-green-400" />
@@ -6689,40 +6746,117 @@ export function NewBooking({ setActiveTab, memberData, prefillMember: prefillMem
                 </div>
               </div>
             </div>
-          ) : (
-            <div className="p-5" style={card}>
-              <div className="text-sm mb-1" style={textPrimary}>{m('Promotion / Redemption Code')}</div>
-              <div className="text-xs mb-4" style={textMuted}>{m('Apply a promo code for discounts')}</div>
+          )}
+
+          {/* ── Promotion / Redemption Code (Up to 4 codes simultaneously) ── */}
+          <div className="p-5" style={card} data-testid="customer-promo-code-card">
+            <div className="flex items-center justify-between mb-1">
+              <div className="text-sm" style={textPrimary}>{m('Promotion / Redemption Code')}</div>
+              <span className="text-xs font-medium" style={textMuted}>
+                {appliedPromos.length} / 4 {m('applied')}
+              </span>
+            </div>
+            <div className="text-xs mb-4" style={textMuted}>
+              {m('Apply up to 4 promo or redemption codes per booking')}
+            </div>
+
+            {appliedPromos.length > 0 && (
+              <div className="space-y-2 mb-4">
+                {appliedPromos.map((item) => (
+                  <div
+                    key={item.promoCodeId ?? item.code}
+                    className="p-2.5 rounded-lg text-sm flex items-center justify-between gap-2"
+                    style={{
+                      background: isDark ? 'rgba(16, 185, 129, 0.1)' : 'rgba(16, 185, 129, 0.15)',
+                      border: isDark ? '1px solid rgba(16, 185, 129, 0.3)' : '1px solid rgba(16, 185, 129, 0.4)',
+                      color: isDark ? 'rgb(52, 211, 153)' : 'rgb(5, 150, 105)',
+                    }}
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <CheckCircle className="w-4 h-4 flex-shrink-0" />
+                      <span className="font-mono font-semibold truncate">{item.code}</span>
+                      <span className="text-xs opacity-90">
+                        {item.promoType === 'Free bookings'
+                          ? item.freeProduct === 'premiere_suite'
+                            ? `(${item.freeSessions ?? 1} × ${m('Premiere Suite')})`
+                            : `(${item.freeSessions ?? 1} × ${m('Lounge Deluxe')})`
+                          : item.discountValue != null
+                            ? `(${item.discountValue}% ${m('Discount')})`
+                            : ''}
+                      </span>
+                    </div>
+                    {onRemovePromoCode && (
+                      <button
+                        type="button"
+                        onClick={() => onRemovePromoCode(item.promoCodeId ?? item.code)}
+                        className="p-1 rounded hover:opacity-75 transition-opacity"
+                        aria-label={`Remove ${item.code}`}
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {appliedPromos.length < 4 && (
               <div>
                 <label className={labelClass}>{m('Promotion / Redemption Code (Optional)')}</label>
-                <div className="relative">
-                  <Tag className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none" />
-                  <input
-                    type="text"
-                    value={step2Form.promotionCode}
-                    onChange={(e) =>
-                      setStep2Form((p) => ({ ...p, promotionCode: e.target.value.toUpperCase() }))
-                    }
-                    placeholder={m('e.g. HKIAL2024')}
-                    style={fieldStyle}
-                    className={fieldClass + ' pl-10 pr-12 uppercase'}
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowQRScanner(true)}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 w-7 h-7 rounded-md flex items-center justify-center transition-all hover:opacity-80 active:scale-95"
-                    style={{
-                      background: 'rgba(220,181,21,0.18)',
-                      border: '1px solid rgba(220,181,21,0.45)',
-                    }}
-                    title={m('Scan coupon QR code with camera')}
-                  >
-                    <Camera className="w-3.5 h-3.5 text-yellow-400" />
-                  </button>
+                <div className="flex gap-2">
+                  <div className="relative flex-1">
+                    <Tag className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none" />
+                    <input
+                      type="text"
+                      value={step2Form.promotionCode}
+                      onChange={(e) => {
+                        setStep2Form((p) => ({ ...p, promotionCode: e.target.value.toUpperCase() }));
+                        if (onAddPromoCode) {
+                          setPromoCodeStatus(null);
+                          setPromoCodeMessage(null);
+                        }
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' && onAddPromoCode && step2Form.promotionCode.trim()) {
+                          e.preventDefault();
+                          void handleApplyCurrentPromo();
+                        }
+                      }}
+                      placeholder={m('e.g. HKIAL2024')}
+                      style={fieldStyle}
+                      className={fieldClass + ' pl-10 pr-12 uppercase'}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowQRScanner(true)}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 w-7 h-7 rounded-md flex items-center justify-center transition-all hover:opacity-80 active:scale-95"
+                      style={{
+                        background: 'rgba(220,181,21,0.18)',
+                        border: '1px solid rgba(220,181,21,0.45)',
+                      }}
+                      title={m('Scan coupon QR code with camera')}
+                    >
+                      <Camera className="w-3.5 h-3.5 text-yellow-400" />
+                    </button>
+                  </div>
+                  {onAddPromoCode && (
+                    <button
+                      type="button"
+                      disabled={promoApplying || !step2Form.promotionCode.trim()}
+                      onClick={() => void handleApplyCurrentPromo()}
+                      className="px-4 py-2 rounded-lg text-sm font-medium transition-all hover:opacity-90 disabled:opacity-45 disabled:cursor-not-allowed shrink-0"
+                      style={{
+                        background: 'linear-gradient(90deg, rgb(220, 181, 21) 0%, rgb(180, 140, 10) 100%)',
+                        color: '#111827',
+                      }}
+                    >
+                      {promoApplying ? '…' : m('Apply')}
+                    </button>
+                  )}
                 </div>
 
                 {/* Validation messages */}
-                {promoCodeStatus === 'valid' && step2Form.promotionCode && (
+                {promoCodeStatus === 'valid' && step2Form.promotionCode && appliedPromos.length === 0 && (
                   <div 
                     className="mt-3 p-2.5 rounded-lg text-sm flex items-start gap-2"
                     style={{
@@ -6736,7 +6870,7 @@ export function NewBooking({ setActiveTab, memberData, prefillMember: prefillMem
                   </div>
                 )}
 
-                {promoCodeStatus === 'invalid' && step2Form.promotionCode && (
+                {promoCodeStatus === 'invalid' && (step2Form.promotionCode || promoCodeMessage) && (
                   <div 
                     className="mt-3 p-2.5 rounded-lg text-sm flex items-start gap-2"
                     style={{
@@ -6754,7 +6888,7 @@ export function NewBooking({ setActiveTab, memberData, prefillMember: prefillMem
                   </div>
                 )}
 
-                {promoCodeStatus === 'used' && step2Form.promotionCode && (
+                {promoCodeStatus === 'used' && (step2Form.promotionCode || promoCodeMessage) && (
                   <div 
                     className="mt-3 p-2.5 rounded-lg text-sm flex items-start gap-2"
                     style={{
@@ -6774,8 +6908,8 @@ export function NewBooking({ setActiveTab, memberData, prefillMember: prefillMem
                   </span>
                 </div>
               </div>
-            </div>
-          )}
+            )}
+          </div>
 
           {/* ── Contact Person ──────────────────────────────────────────── */}
           <div className="p-5" style={card}>
@@ -7046,8 +7180,13 @@ export function NewBooking({ setActiveTab, memberData, prefillMember: prefillMem
         {showQRScanner && (
           <QRScannerModal
             onDetected={(code) => {
-              setStep2Form((p) => ({ ...p, promotionCode: code.toUpperCase() }));
+              const upper = code.toUpperCase();
               setShowQRScanner(false);
+              if (onAddPromoCode) {
+                void handleApplyCurrentPromo(upper);
+              } else {
+                setStep2Form((p) => ({ ...p, promotionCode: upper }));
+              }
             }}
             onClose={() => setShowQRScanner(false)}
           />
