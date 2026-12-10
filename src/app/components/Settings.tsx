@@ -662,6 +662,12 @@ export function Settings({
             />
             <input
               type="text"
+              name="passport_first4"
+              autoComplete="off"
+              autoCorrect="off"
+              autoCapitalize="none"
+              spellCheck={false}
+              inputMode="numeric"
               value={profile.passportFirst4}
               onChange={handlePassportChange}
               className="w-full pl-10 pr-4 py-2 rounded-xl focus:outline-none focus:ring-2 focus:ring-[rgb(220,181,21)]/40"
@@ -767,6 +773,8 @@ export function Settings({
             </label>
             <input
               type="text"
+              name="spouse_first_name"
+              autoComplete="section-spouse given-name"
               value={profile.spouseFirstName ?? ""}
               readOnly={spouseLocked}
               disabled={spouseLocked}
@@ -794,6 +802,8 @@ export function Settings({
             </label>
             <input
               type="text"
+              name="spouse_last_name"
+              autoComplete="section-spouse family-name"
               value={profile.spouseLastName ?? ""}
               readOnly={spouseLocked}
               disabled={spouseLocked}
@@ -820,6 +830,8 @@ export function Settings({
             </label>
             <input
               type="email"
+              name="spouse_email"
+              autoComplete="section-spouse email"
               value={profile.spouseEmail ?? ""}
               readOnly={spouseLocked}
               disabled={spouseLocked}
@@ -846,6 +858,8 @@ export function Settings({
             </label>
             <input
               type="tel"
+              name="spouse_phone"
+              autoComplete="section-spouse tel"
               value={profile.spousePhone ?? ""}
               readOnly={spouseLocked}
               disabled={spouseLocked}
@@ -904,6 +918,15 @@ export function Settings({
             </label>
             <input
               type="text"
+              name="spouse_passport_first4"
+              autoComplete="off"
+              autoCorrect="off"
+              autoCapitalize="none"
+              spellCheck={false}
+              data-1p-ignore="true"
+              data-lpignore="true"
+              data-bwignore="true"
+              data-form-type="other"
               value={profile.spousePassportFirst4 ?? ""}
               readOnly={spouseLocked}
               disabled={spouseLocked}
@@ -960,6 +983,30 @@ export function Settings({
         </div>
       </div>
 
+      {/* Visually-hidden username anchor immediately before Current Password so browser
+          password managers pair `current-password` with the member's login email rather
+          than mistaking the preceding Spouse Passport No. text input for a username field. */}
+      <input
+        type="email"
+        name="username"
+        autoComplete="username"
+        value={profile.email ?? ""}
+        readOnly
+        tabIndex={-1}
+        aria-hidden="true"
+        style={{
+          position: "absolute",
+          clipPath: "inset(50%)",
+          overflow: "hidden",
+          width: "1px",
+          height: "1px",
+          margin: "-1px",
+          padding: 0,
+          border: 0,
+          whiteSpace: "nowrap",
+        }}
+      />
+
       {/* Current Password */}
       <div
         className={
@@ -985,6 +1032,8 @@ export function Settings({
             type={
               internalShowCurrentPassword ? "text" : "password"
             }
+            name="current_password"
+            autoComplete="current-password"
             value={passwordFields.currentPassword}
             onChange={(e) =>
               handlePasswordChange(
@@ -997,6 +1046,7 @@ export function Settings({
             style={inputStyle}
           />
           <button
+            type="button"
             onClick={handleToggleCurrentPassword}
             className="absolute right-3 top-1/2 transform -translate-y-1/2 hover:opacity-60 transition-opacity"
             style={{ color: colors.textMuted }}
@@ -1022,6 +1072,8 @@ export function Settings({
         <div className="relative">
           <input
             type={internalShowNewPassword ? "text" : "password"}
+            name="new_password"
+            autoComplete="new-password"
             value={passwordFields.newPassword}
             onChange={(e) =>
               handlePasswordChange(
@@ -1034,6 +1086,7 @@ export function Settings({
             style={inputStyle}
           />
           <button
+            type="button"
             onClick={handleToggleNewPassword}
             className="absolute right-3 top-1/2 transform -translate-y-1/2 hover:opacity-60 transition-opacity"
             style={{ color: colors.textMuted }}
@@ -1092,6 +1145,8 @@ export function Settings({
             type={
               internalShowConfirmPassword ? "text" : "password"
             }
+            name="confirm_new_password"
+            autoComplete="new-password"
             value={passwordFields.confirmPassword}
             onChange={(e) =>
               handlePasswordChange(
@@ -1104,6 +1159,7 @@ export function Settings({
             style={inputStyle}
           />
           <button
+            type="button"
             onClick={handleToggleConfirmPassword}
             className="absolute right-3 top-1/2 transform -translate-y-1/2 hover:opacity-60 transition-opacity"
             style={{ color: colors.textMuted }}
