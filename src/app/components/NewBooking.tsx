@@ -591,6 +591,7 @@ interface HistoryBooking {
     membership?: string;
     membershipNo?: string;
     ageGroup?: string;
+    age?: number | string | null;
     birthday?: string;
     vipBirthday?: string;
     foodAllergies?: string;
@@ -627,6 +628,8 @@ interface VipPassenger {
   vipTravelDocNo: string;
   vipMembershipNo: string;
   vipAgeGroup: string;
+  /** Child age (2–11) when vipAgeGroup is Children (aged 2-11). */
+  vipAge: string;
   vipBirthday: string;
   foodAllergies: string;
   foodAllergyCodes?: string[];
@@ -852,6 +855,7 @@ const EMPTY_HISTORY_VIP: VipPassenger = {
   vipTravelDocNo: '',
   vipMembershipNo: '',
   vipAgeGroup: '',
+  vipAge: '',
   vipBirthday: '',
   foodAllergies: '',
   nationality: '',
@@ -878,6 +882,10 @@ export function mapHistoryPassengerToVip(
     vipTravelDocNo: historyNonBlank(p.travelDocNo, p.travelDoc),
     vipMembershipNo: historyNonBlank(p.membershipNo, p.membership),
     vipAgeGroup: historyNonBlank(p.ageGroup) || 'Adults (aged 12 and above)',
+    vipAge:
+      p.age != null && String(p.age).trim() !== ''
+        ? String(p.age).trim()
+        : '',
     vipBirthday: normalizeBirthDateToSentinel(historyNonBlank(p.birthday, p.vipBirthday)),
     foodAllergies: historyNonBlank(p.foodAllergies),
     nationality: historyNonBlank(p.nationality).toUpperCase(),
@@ -2370,6 +2378,7 @@ export function NewBooking({ setActiveTab, memberData, prefillMember: prefillMem
         vipTravelDocNo: prefillMember.passportPrefix || '',
         vipMembershipNo: '',
         vipAgeGroup: 'Adults (aged 12 and above)',
+        vipAge: '',
         vipBirthday: '',
         foodAllergies: '',
         nationality: prefillMember.nationality || '',
@@ -3004,6 +3013,7 @@ export function NewBooking({ setActiveTab, memberData, prefillMember: prefillMem
       isEnglishName(v.vipFirstName)
       && isEnglishName(v.vipLastName)
       && v.vipAgeGroup !== ''
+      && isNonFlyingChildAgeFilled(v.vipAgeGroup, v.vipAge)
       && (v.nationality === '' || isValidCountryCode(v.nationality))
       && incompleteVipBirthdays[index] !== true
       && !isIncompleteBirthDateValue(v.vipBirthday)
@@ -3143,7 +3153,7 @@ export function NewBooking({ setActiveTab, memberData, prefillMember: prefillMem
     const ldPrev = prevSegCountsRef.current.ld;
 
     if (totalVip > cur) {
-      const extra = Array.from({ length: totalVip - cur }, () => ({ vipTitle: 'Mr', vipFirstName: '', vipLastName: '', vipTravelDocNo: '', vipMembershipNo: '', vipAgeGroup: '', vipBirthday: '', foodAllergies: '', nationality: '' }));
+      const extra = Array.from({ length: totalVip - cur }, () => ({ vipTitle: 'Mr', vipFirstName: '', vipLastName: '', vipTravelDocNo: '', vipMembershipNo: '', vipAgeGroup: '', vipAge: '', vipBirthday: '', foodAllergies: '', nationality: '' }));
       const psDelta = psNow - psPrev;
       const ldDelta = ldNow - ldPrev;
       setVipData((prev) => {
@@ -3733,7 +3743,11 @@ export function NewBooking({ setActiveTab, memberData, prefillMember: prefillMem
       field === 'vipFirstName' || field === 'vipLastName' ? sanitizeEnglishName(value) : value;
     setVipData((prev) => {
       const next = [...prev];
-      next[idx] = { ...next[idx], [field]: nextValue };
+      const row = { ...next[idx], [field]: nextValue };
+      if (field === 'vipAgeGroup' && value !== NFG_CHILDREN_AGE_GROUP) {
+        row.vipAge = '';
+      }
+      next[idx] = row;
       return next;
     });
   };
@@ -5437,6 +5451,12 @@ export function NewBooking({ setActiveTab, memberData, prefillMember: prefillMem
               <ReviewField label="Travel Document No." value={p.vipTravelDocNo || '—'} />
 
               <ReviewField label="Age Group" value={p.vipAgeGroup} />
+              {isNfgChildrenAgeGroup(p.vipAgeGroup) && p.vipAge && (
+                <ReviewField
+                  label="Child Age"
+                  value={m('{n} years old').replace('{n}', p.vipAge)}
+                />
+              )}
               <ReviewField
                 label="Nationality"
                 value={
@@ -8385,6 +8405,30 @@ export function NewBooking({ setActiveTab, memberData, prefillMember: prefillMem
                     <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none" />
                   </div>
                 </div>
+
+                {isNfgChildrenAgeGroup(passenger.vipAgeGroup) && (
+                  <div>
+                    <label className={labelClass}>{m('Child Age *')}</label>
+                    <div className="relative">
+                      <Cake className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none" />
+                      <select
+                        value={passenger.vipAge}
+                        onChange={(e) => handleVipChange(index, 'vipAge', e.target.value)}
+                        required
+                        style={fieldStyle}
+                        className={fieldClass + ' pl-10 appearance-none pr-10 cursor-pointer'}
+                      >
+                        <option value="" disabled className={optionBg}>{m('Select age')}</option>
+                        {NFG_CHILD_AGE_VALUES.map((n) => (
+                          <option key={n} value={String(n)} className={optionBg}>
+                            {m('{n} years old').replace('{n}', String(n))}
+                          </option>
+                        ))}
+                      </select>
+                      <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none" />
+                    </div>
+                  </div>
+                )}
 
                 {/* Nationality (optional) */}
                 <div>
