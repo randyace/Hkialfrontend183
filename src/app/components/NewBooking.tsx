@@ -3460,9 +3460,23 @@ export function NewBooking({ setActiveTab, memberData, prefillMember: prefillMem
   // ── Step 1 Handlers ───────────────────────────────────────────────────────
   const handleFlightNumber = (v: string) => {
     const upper = v.toUpperCase();
-    const fd = flightDatabase[upper] ?? null;
-    setFlightDetails(fd);
-    setForm((p) => ({ ...p, flightNumber: upper, origin: fd?.origin ?? p.origin }));
+    // Only synthesize mock `flightDatabase` lookup in standalone Figma preview
+    // (no `onSubmit` container). In real Customer Portal usage, typing a flight
+    // code like `CX505` must NEVER silently populate fake `origin: 'SIN'`;
+    // real route lookups go through Cirium `handleFlightLookup` instead.
+    if (!onSubmit) {
+      const fd = flightDatabase[upper] ?? null;
+      setFlightDetails(fd);
+      setForm((p) => ({
+        ...p,
+        flightNumber: upper,
+        origin: p.flightType === 'Departure' ? 'HKG' : (fd?.origin ?? p.origin),
+        destination: p.flightType === 'Arrival' ? 'HKG' : (fd?.destination ?? p.destination),
+      }));
+      return;
+    }
+    setFlightDetails(null);
+    setForm((p) => ({ ...p, flightNumber: upper }));
   };
 
   // 2026-08-18 (round — Cirium Sky API migration, Task 11). Step 1
@@ -7312,7 +7326,15 @@ export function NewBooking({ setActiveTab, memberData, prefillMember: prefillMem
                     : { background: ftInactiveBg, border: ftInactiveBorder };
                   const ftPlaneColor = active ? '#ffffff' : colors.text;
                   const ftLabelColor = active ? '#ffffff' : colors.text;
-                  const handleFTClick = () => setForm((p) => ({ ...p, flightType: type }));
+                  const handleFTClick = () => {
+                    setFlightDetails(null);
+                    setForm((p) => ({
+                      ...p,
+                      flightType: type,
+                      origin: type === 'Departure' ? '' : (p.origin === 'HKG' ? '' : p.origin),
+                      destination: type === 'Arrival' ? '' : (p.destination === 'HKG' ? '' : p.destination),
+                    }));
+                  };
                   return (
                     <button key={type} type="button" onClick={handleFTClick} className="py-5 rounded-xl flex flex-col items-center gap-2 transition-all" style={ftBtnStyle}>
                       <Plane className="w-8 h-8" style={{ color: ftPlaneColor, transform: planeRotation }} />
