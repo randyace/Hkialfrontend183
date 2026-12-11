@@ -206,10 +206,17 @@ function splitContactPhone(raw: string | undefined | null): { regionCode: string
 
     const codeNoPlus = compactCode.replace(/^\+/, '');
     if (codeNoPlus && compactHay.startsWith(codeNoPlus)) {
-      return {
-        regionCode: code.startsWith('+') ? code : `+${code}`,
-        contactNumber: compactHay.slice(codeNoPlus.length).replace(/[^0-9-]/g, ''),
-      };
+      const tail = compactHay.slice(codeNoPlus.length).replace(/[^0-9-]/g, '');
+      const tailDigitLen = tail.replace(/\D/g, '').length;
+      const hasExplicitSpaceAfterCode =
+        trimmed.slice(0, codeNoPlus.length) === codeNoPlus
+        && /^\s+/.test(trimmed.slice(codeNoPlus.length));
+      if (hasExplicitSpaceAfterCode ? tailDigitLen >= 4 : tailDigitLen >= 8) {
+        return {
+          regionCode: code.startsWith('+') ? code : `+${code}`,
+          contactNumber: tail,
+        };
+      }
     }
   }
 
