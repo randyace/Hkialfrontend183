@@ -4890,9 +4890,13 @@ export function NewBooking({ setActiveTab, memberData, prefillMember: prefillMem
                   </div>
           )}
           {membershipDiscounts.length > 0 && (
-            <div className="space-y-1.5">
-              {membershipDiscounts.map((d) => (
-                <div key={d.key} className="flex items-center justify-between">
+            <div className="space-y-1.5" data-testid="booking-summary-membership-discounts">
+              {membershipDiscounts.map((d, idx) => (
+                <div
+                  key={`${d.key}-${idx}`}
+                  className="flex items-center justify-between"
+                  data-testid="booking-summary-membership-discount-row"
+                >
                   <span className="text-xs" style={{ color: colors.textMuted }}>
                     {priceLineLabel(d.label)}
                   </span>
