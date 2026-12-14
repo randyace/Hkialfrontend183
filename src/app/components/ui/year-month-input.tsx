@@ -25,6 +25,7 @@ export interface YearMonthInputProps
   onChange?: (value: string) => void;
   onIncompleteChange?: (incomplete: boolean, missing: BirthDateMissingPart) => void;
   disabled?: boolean;
+  monthDisabled?: boolean;
   readOnly?: boolean;
   required?: boolean;
   forceShowError?: boolean;
@@ -49,6 +50,7 @@ export function YearMonthInput({
   onChange,
   onIncompleteChange,
   disabled = false,
+  monthDisabled = false,
   readOnly = false,
   required = false,
   forceShowError = false,
@@ -105,6 +107,7 @@ export function YearMonthInput({
   };
 
   const handleMonthChange = (raw: string) => {
+    if (monthDisabled) return;
     if (raw === "") {
       setMonth(null);
       emit(year, null);
@@ -116,8 +119,8 @@ export function YearMonthInput({
   };
 
   const locked = disabled || readOnly;
-  void forceShowError;
-  const showError = incomplete;
+  const monthLocked = locked || monthDisabled;
+  const showError = !locked && incomplete && (forceShowError || !monthDisabled);
   const selectCls =
     selectClassName ??
     "appearance-none rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-[rgb(220,181,21)]/40 disabled:cursor-not-allowed disabled:opacity-70";
@@ -174,11 +177,11 @@ export function YearMonthInput({
         <select
           id={id ? `${id}-month` : undefined}
           value={month ?? ""}
-          disabled={locked}
+          disabled={monthLocked}
           required={required}
           aria-label={monthPlaceholder}
           aria-invalid={showError && missing === "month" ? true : undefined}
-          className={monthCls}
+          className={`${monthCls}${monthLocked ? " cursor-not-allowed opacity-70" : ""}`}
           style={selectStyle}
           onChange={(e) => handleMonthChange(e.target.value)}
         >

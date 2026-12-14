@@ -74,6 +74,8 @@ export interface SettingsProps {
   spouseLocked?: boolean;
   /** Membership holder with saved DOB — Member DayMonth is read-only. */
   birthdayLocked?: boolean;
+  /** Membership holder with legacy month-only DOB (`1904-MM-01`) — Month is locked while Year can be completed once. */
+  birthdayMonthLocked?: boolean;
   /** Profile already had a saved DOB when loaded — clearing is blocked. */
   hadSavedBirthday?: boolean;
   /** Legacy import first-login gates */
@@ -153,6 +155,7 @@ export function Settings({
   highlightBirthday = false,
   spouseLocked = false,
   birthdayLocked = false,
+  birthdayMonthLocked = false,
   hadSavedBirthday = false,
   profileIncomplete = false,
   mustChangePassword = false,
@@ -198,9 +201,16 @@ export function Settings({
   const handleSaveClick = () => {
     const birthdayRaw = profile.birthday ?? "";
     const spouseBirthdayRaw = profile.spouseBirthday ?? "";
+    const untouchedLegacyMonthOnly =
+      birthdayMonthLocked
+      && (
+        /^1904-\d{1,2}(?:-\d{1,2})?/.test(birthdayRaw.trim())
+        || /^INCOMPLETE::\d{1,2}$/.test(birthdayRaw.trim())
+      );
     const birthdayIncomplete =
-      incompleteBirthday
-      || birthdayRaw.startsWith("INCOMPLETE:");
+      !birthdayLocked
+      && !untouchedLegacyMonthOnly
+      && (incompleteBirthday || birthdayRaw.startsWith("INCOMPLETE:"));
     const spouseBirthdayIncomplete =
       !spouseLocked
       && (incompleteSpouseBirthday || spouseBirthdayRaw.startsWith("INCOMPLETE:"));
@@ -696,6 +706,7 @@ export function Settings({
             onIncompleteChange={(incomplete) => setIncompleteBirthday(incomplete)}
             forceShowError={forceBirthdayErrors}
             disabled={birthdayLocked}
+            monthDisabled={birthdayMonthLocked}
             readOnly={birthdayLocked}
             selectClassName="w-full appearance-none px-3 py-2 rounded-xl focus:outline-none focus:ring-2 focus:ring-[rgb(220,181,21)]/40"
             selectStyle={inputStyle}
@@ -708,7 +719,9 @@ export function Settings({
           <p className="mt-1 text-xs" style={{ color: colors.textMuted }}>
             {birthdayLocked
               ? t("settings.birthdayMembershipLocked")
-              : t("settings.birthdayRequiredHint")}
+              : birthdayMonthLocked
+                ? t("settings.birthdayLegacyYearCompleteHint")
+                : t("settings.birthdayRequiredHint")}
           </p>
           <SettingsFieldError msg={fieldErrors["birthday"] || localBirthdayError} />
         </div>
