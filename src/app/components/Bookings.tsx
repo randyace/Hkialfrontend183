@@ -1,7 +1,9 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
 import {
   Calendar,
+  ChevronLeft,
+  ChevronRight,
   Clock,
   Users,
   Plane,
@@ -864,6 +866,50 @@ export function Bookings({
     return 0;
   });
 
+  const BOOKINGS_PER_PAGE = 10;
+  const [currentPage, setCurrentPage] = useState(1);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchTerm, filterStatus, dateFilter.start, dateFilter.end]);
+
+  const totalPages = Math.max(1, Math.ceil(sortedBookings.length / BOOKINGS_PER_PAGE));
+  const safePage = Math.min(currentPage, totalPages);
+
+  useEffect(() => {
+    if (currentPage > totalPages) {
+      setCurrentPage(totalPages);
+    }
+  }, [currentPage, totalPages]);
+
+  const pageStartIndex = (safePage - 1) * BOOKINGS_PER_PAGE;
+  const paginatedBookings = sortedBookings.slice(
+    pageStartIndex,
+    pageStartIndex + BOOKINGS_PER_PAGE,
+  );
+
+  const visiblePageNumbers = (() => {
+    if (totalPages <= 7) {
+      return Array.from({ length: totalPages }, (_, i) => i + 1);
+    }
+    const pages: Array<number | 'ellipsis-start' | 'ellipsis-end'> = [1];
+    const start = Math.max(2, safePage - 1);
+    const end = Math.min(totalPages - 1, safePage + 1);
+    if (start > 2) pages.push('ellipsis-start');
+    for (let p = start; p <= end; p += 1) pages.push(p);
+    if (end < totalPages - 1) pages.push('ellipsis-end');
+    pages.push(totalPages);
+    return pages;
+  })();
+
+  const goToPage = (page: number) => {
+    const next = Math.max(1, Math.min(totalPages, page));
+    setCurrentPage(next);
+    if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  };
+
   // ── Booking Status Progress Bar ─────────────────────────────────────────
   const BookingStatusProgress = ({ status }: { status: string }) => {
     const gold = 'rgb(220,181,21)';
@@ -1127,7 +1173,7 @@ export function Bookings({
         </div>
       ) : (
       <div className="space-y-4">
-        {sortedBookings.map((booking) => (
+        {paginatedBookings.map((booking) => (
           <div key={booking.id} className="rounded-2xl p-6" style={glassStyle}>
             {/* Top section: Details and Action Buttons side by side */}
             <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-4">
@@ -1345,6 +1391,77 @@ export function Bookings({
             <BookingStatusProgress status={booking.status} />
           </div>
         ))}
+
+        {totalPages > 1 && (
+          <div
+            data-testid="my-bookings-pagination"
+            className="rounded-2xl px-6 py-4 flex flex-col sm:flex-row items-center justify-between gap-4"
+            style={glassStyle}
+          >
+            <p className="text-sm" style={{ color: colors.textSecondary }}>
+              {t('bookings.paginationShowing', {
+                from: pageStartIndex + 1,
+                to: Math.min(pageStartIndex + BOOKINGS_PER_PAGE, sortedBookings.length),
+                total: sortedBookings.length,
+                defaultValue: `Showing ${pageStartIndex + 1}–${Math.min(pageStartIndex + BOOKINGS_PER_PAGE, sortedBookings.length)} of ${sortedBookings.length} bookings`,
+              })}
+            </p>
+
+            <div className="flex items-center gap-1.5 flex-wrap justify-center">
+              <button
+                type="button"
+                data-testid="my-bookings-prev-page"
+                onClick={() => goToPage(safePage - 1)}
+                disabled={safePage <= 1}
+                className="px-3.5 py-2 rounded-xl text-sm font-medium inline-flex items-center gap-1 transition-all disabled:opacity-40 disabled:cursor-not-allowed hover:opacity-85"
+                style={secondaryBtnStyle}
+              >
+                <ChevronLeft className="w-4 h-4" />
+                {t('bookings.paginationPrevious', { defaultValue: 'Previous' })}
+              </button>
+
+              {visiblePageNumbers.map((item) =>
+                typeof item === 'number' ? (
+                  <button
+                    key={item}
+                    type="button"
+                    data-testid={`my-bookings-page-${item}`}
+                    onClick={() => goToPage(item)}
+                    aria-current={item === safePage ? 'page' : undefined}
+                    className={`min-w-[38px] h-[38px] px-2.5 rounded-xl text-sm font-semibold transition-all ${
+                      item === safePage
+                        ? 'bg-gradient-to-r from-[rgb(220,181,21)] to-[rgb(180,140,10)] text-white shadow-sm'
+                        : 'hover:opacity-85'
+                    }`}
+                    style={item === safePage ? undefined : secondaryBtnStyle}
+                  >
+                    {item}
+                  </button>
+                ) : (
+                  <span
+                    key={item}
+                    className="px-1.5 text-sm select-none"
+                    style={{ color: colors.textMuted }}
+                  >
+                    …
+                  </span>
+                ),
+              )}
+
+              <button
+                type="button"
+                data-testid="my-bookings-next-page"
+                onClick={() => goToPage(safePage + 1)}
+                disabled={safePage >= totalPages}
+                className="px-3.5 py-2 rounded-xl text-sm font-medium inline-flex items-center gap-1 transition-all disabled:opacity-40 disabled:cursor-not-allowed hover:opacity-85"
+                style={secondaryBtnStyle}
+              >
+                {t('bookings.paginationNext', { defaultValue: 'Next' })}
+                <ChevronRight className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+        )}
       </div>
       )}
 
